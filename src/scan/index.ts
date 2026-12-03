@@ -1,3 +1,4 @@
+export * from './adapters'
 export * from './metadata'
 export * from './ocr'
 export * from './pipeline'
