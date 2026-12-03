@@ -105,7 +105,7 @@ describe('UrlManager', () => {
     const mockCreateBitmap = vi.fn()
     const apis: BrowserApis = {
       createImageBitmap: mockCreateBitmap as any,
-      URL: { createObjectURL: (b) => `blob:${Math.random()}`, revokeObjectURL: vi.fn() } as any,
+      URL: { createObjectURL: (_blob: Blob) => `blob:${Math.random()}`, revokeObjectURL: vi.fn() } as any,
     }
 
     const manager = new UrlManager(apis)

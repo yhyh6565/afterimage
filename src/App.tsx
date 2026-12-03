@@ -1,211 +1,154 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Eye, LockKeyhole } from 'lucide-react'
 import { FileInput } from './ui/FileInput'
 import { ScanProgress } from './ui/ScanProgress'
 import { EchoCanvas } from './ui/EchoCanvas'
 import { EchoList } from './ui/EchoList'
 import { Toolbar } from './ui/Toolbar'
-import type { Echo, ImageDocument, ScanProgress as Progress, Redaction, Bounds } from './types/scan'
+import { downloadBlob } from './editor/export'
+import { exportRedactedPng } from './editor/canvas'
+import { scanWorkflow } from './workflow'
+import type { Bounds, Echo, ImageDocument, Redaction, ScanProgress as Progress } from './types/scan'
 
 type AppState = 'idle' | 'scanning' | 'results'
 
+function loadImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => resolve(image)
+    image.onerror = () => reject(new Error('image_load_failed'))
+    image.src = url
+  })
+}
+
 export default function App() {
   const [state, setState] = useState<AppState>('idle')
-  const [document, setDocument] = useState<ImageDocument | null>(null)
-  const [progress, setProgress] = useState<Progress>({
-    stage: 'idle',
-    value: 0,
-    message: '',
-  })
+  const [imageDocument, setImageDocument] = useState<ImageDocument | null>(null)
+  const [progress, setProgress] = useState<Progress>({ stage: 'idle', value: 0, message: '' })
   const [echoes, setEchoes] = useState<Echo[]>([])
   const [redactions, setRedactions] = useState<Redaction[]>([])
   const [manualMode, setManualMode] = useState(false)
   const [nextEchoId, setNextEchoId] = useState(1)
+  const [error, setError] = useState<string | null>(null)
+  const [warnings, setWarnings] = useState<string[]>([])
+  const abortRef = useRef<AbortController | null>(null)
 
-  useEffect(() => {
-    return () => {
-      if (document?.sourceUrl) {
-        URL.revokeObjectURL(document.sourceUrl)
-      }
+  useEffect(() => () => {
+    abortRef.current?.abort()
+    if (imageDocument?.sourceUrl) URL.revokeObjectURL(imageDocument.sourceUrl)
+  }, [imageDocument])
+
+  const startScan = async (doc: ImageDocument, scanFile: File = doc.file) => {
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+    setState('scanning')
+    setError(null)
+    setWarnings([])
+    setProgress({ stage: 'loading', value: 0.02, message: 'Opening the picture…' })
+
+    const result = await scanWorkflow(scanFile, {
+      signal: controller.signal,
+      onProgress: setProgress,
+    })
+    result.urlManager?.revokeAll()
+    if (controller.signal.aborted) return
+
+    if (result.success) {
+      setEchoes(result.echoes)
+      setWarnings(result.warnings)
+    } else {
+      setEchoes([])
+      setError(result.error ?? 'The picture could not be checked. You can still cover areas by hand.')
     }
-  }, [document])
-
-  const handleFile = async (file: File) => {
-    const url = URL.createObjectURL(file)
-    const img = new Image()
-    img.onload = () => {
-      const doc: ImageDocument = {
-        file,
-        sourceUrl: url,
-        width: img.width,
-        height: img.height,
-        name: file.name,
-      }
-      setDocument(doc)
-      setState('scanning')
-      startScan(doc)
-    }
-    img.onerror = () => {
-      URL.revokeObjectURL(url)
-      alert('Could not load the image. Please try another file.')
-    }
-    img.src = url
-  }
-
-  const startScan = async (doc: ImageDocument) => {
-    // Simulate scan stages
-    const stages: Progress[] = [
-      { stage: 'loading', value: 0.1, message: 'Loading image…' },
-      { stage: 'vision', value: 0.3, message: 'Looking for faces…' },
-      { stage: 'text', value: 0.5, message: 'Reading text…' },
-      { stage: 'codes', value: 0.7, message: 'Checking codes…' },
-      { stage: 'metadata', value: 0.9, message: 'Reading file data…' },
-      { stage: 'complete', value: 1.0, message: 'Scan complete.' },
-    ]
-
-    for (const stage of stages) {
-      setProgress(stage)
-      await new Promise((resolve) => setTimeout(resolve, 400))
-    }
-
-    // Mock results - real scan would come from scan module
-    const mockEchoes: Echo[] = [
-      {
-        id: 'echo-1',
-        kind: 'email',
-        label: 'Email address',
-        detail: 'example@domain.com found in text',
-        risk: 'high',
-        status: 'found',
-        bounds: { x: 0.15, y: 0.2, width: 0.25, height: 0.08 },
-        source: 'text',
-      },
-      {
-        id: 'echo-2',
-        kind: 'face',
-        label: 'Face',
-        detail: 'A person can be identified',
-        risk: 'high',
-        status: 'found',
-        bounds: { x: 0.6, y: 0.15, width: 0.18, height: 0.3 },
-        source: 'vision',
-      },
-    ]
-
-    setEchoes(mockEchoes)
     setState('results')
     setProgress({ stage: 'idle', value: 0, message: '' })
   }
 
-  const handleRedact = (echoId: string, mode: 'solid' | 'blur' | 'pixelate') => {
-    const echo = echoes.find((e) => e.id === echoId)
-    if (!echo?.bounds) return
+  const handleFile = async (file: File) => {
+    const url = URL.createObjectURL(file)
+    try {
+      const image = await loadImage(url)
+      const doc: ImageDocument = { file, sourceUrl: url, width: image.naturalWidth, height: image.naturalHeight, name: file.name }
+      setRedactions([])
+      setManualMode(false)
+      setImageDocument(doc)
+      await startScan(doc)
+    } catch {
+      URL.revokeObjectURL(url)
+      setError('That picture could not be opened. Choose a PNG, JPEG, or WebP file.')
+      setState('idle')
+    }
+  }
 
-    setRedactions((prev) => {
-      const existing = prev.find((r) => r.echoId === echoId)
-      if (existing) {
-        return prev.map((r) => (r.echoId === echoId ? { ...r, mode } : r))
-      }
-      return [...prev, { echoId, bounds: echo.bounds!, mode }]
+  const handleRedact = (echoId: string, mode: Redaction['mode']) => {
+    const echo = echoes.find((item) => item.id === echoId)
+    if (!echo?.bounds) return
+    setRedactions((current) => {
+      const existing = current.some((item) => item.echoId === echoId)
+      return existing
+        ? current.map((item) => item.echoId === echoId ? { ...item, mode } : item)
+        : [...current, { echoId, bounds: echo.bounds!, mode }]
     })
   }
 
   const handleManualArea = (bounds: Bounds) => {
     const id = `manual-${nextEchoId}`
-    setNextEchoId((n) => n + 1)
-
-    const newEcho: Echo = {
+    setNextEchoId((value) => value + 1)
+    const echo: Echo = {
       id,
       kind: 'custom',
-      label: 'Manual area',
-      detail: 'Added by hand',
+      label: 'Area added by hand',
+      detail: 'You marked this part of the picture.',
       risk: 'medium',
       status: 'found',
       bounds,
       source: 'manual',
     }
-
-    setEchoes((prev) => [...prev, newEcho])
-    setRedactions((prev) => [...prev, { echoId: id, bounds, mode: 'solid' }])
+    setEchoes((current) => [...current, echo])
+    setRedactions((current) => [...current, { echoId: id, bounds, mode: 'solid' }])
     setManualMode(false)
   }
 
   const handleCoverAll = () => {
-    const newRedactions = echoes
-      .filter((e) => e.bounds)
-      .map((e) => ({
-        echoId: e.id,
-        bounds: e.bounds!,
-        mode: 'solid' as const,
-      }))
-    setRedactions(newRedactions)
+    setRedactions(echoes.flatMap((echo) => echo.bounds ? [{ echoId: echo.id, bounds: echo.bounds, mode: 'solid' as const }] : []))
   }
 
-  const handleRescan = () => {
-    if (!document) return
-    setState('scanning')
-    startScan(document)
+  const makeSafeBlob = async (): Promise<Blob> => {
+    if (!imageDocument) throw new Error('no_image')
+    const image = await loadImage(imageDocument.sourceUrl)
+    return exportRedactedPng(image, redactions)
+  }
+
+  const handleRescan = async () => {
+    if (!imageDocument) return
+    try {
+      const safeBlob = await makeSafeBlob()
+      const safeFile = new File([safeBlob], 'afterimage-safe.png', { type: 'image/png' })
+      await startScan(imageDocument, safeFile)
+    } catch {
+      setError('The safe copy could not be checked. Your marked areas are unchanged.')
+      setState('results')
+    }
   }
 
   const handleExport = async () => {
-    if (!document) return
-
-    const canvas = window.document.createElement('canvas')
-    canvas.width = document.width
-    canvas.height = document.height
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-
-    const img = new Image()
-    img.onload = () => {
-      ctx.drawImage(img, 0, 0)
-
-      // Apply all redactions
-      redactions.forEach((r) => {
-        const x = r.bounds.x * document.width
-        const y = r.bounds.y * document.height
-        const w = r.bounds.width * document.width
-        const h = r.bounds.height * document.height
-
-        if (r.mode === 'solid') {
-          ctx.fillStyle = '#071413'
-          ctx.fillRect(x, y, w, h)
-        } else if (r.mode === 'blur') {
-          ctx.filter = 'blur(20px)'
-          ctx.drawImage(canvas, x, y, w, h, x, y, w, h)
-          ctx.filter = 'none'
-        } else if (r.mode === 'pixelate') {
-          const pixelSize = 16
-          ctx.imageSmoothingEnabled = false
-          const small = Math.ceil(w / pixelSize)
-          const smallH = Math.ceil(h / pixelSize)
-          ctx.drawImage(canvas, x, y, w, h, x, y, small, smallH)
-          ctx.drawImage(canvas, x, y, small, smallH, x, y, w, h)
-          ctx.imageSmoothingEnabled = true
-        }
-      })
-
-      canvas.toBlob((blob: Blob | null) => {
-        if (!blob) return
-        const url = URL.createObjectURL(blob)
-        const a = window.document.createElement('a')
-        a.href = url
-        a.download = `afterimage-${document.name}`
-        a.click()
-        URL.revokeObjectURL(url)
-      }, 'image/png')
+    try {
+      downloadBlob(await makeSafeBlob())
+    } catch {
+      setError('The safe copy could not be made. Try a smaller picture.')
     }
-    img.src = document.sourceUrl
   }
 
   const handleReset = () => {
-    if (document?.sourceUrl) {
-      URL.revokeObjectURL(document.sourceUrl)
-    }
-    setDocument(null)
+    abortRef.current?.abort()
+    if (imageDocument?.sourceUrl) URL.revokeObjectURL(imageDocument.sourceUrl)
+    setImageDocument(null)
     setEchoes([])
     setRedactions([])
     setManualMode(false)
+    setError(null)
+    setWarnings([])
     setState('idle')
     setNextEchoId(1)
   }
@@ -217,24 +160,27 @@ export default function App() {
           <Eye aria-hidden="true" />
           <span>Afterimage</span>
         </a>
-        <p>
-          <LockKeyhole aria-hidden="true" /> Stays on this device
-        </p>
+        <p><LockKeyhole aria-hidden="true" /> Stays on this device</p>
       </header>
 
+      {error && <p className="notice notice--error" role="alert">{error}</p>}
+      {warnings.map((warning, index) => <p className="notice" key={`${warning}-${index}`}>{warning}</p>)}
+
       {state === 'idle' && <FileInput onFile={handleFile} />}
+      {state === 'scanning' && imageDocument && <ScanProgress progress={progress} imageUrl={imageDocument.sourceUrl} />}
 
-      {state === 'scanning' && document && (
-        <ScanProgress progress={progress} imageUrl={document.sourceUrl} />
-      )}
-
-      {state === 'results' && document && (
+      {state === 'results' && imageDocument && (
         <>
+          <div className="result-summary" aria-live="polite">
+            <p className="eyebrow">Scan result</p>
+            <h1>{echoes.length ? `The picture remembers ${echoes.length}.` : 'No visible traces remain.'}</h1>
+            <p>{echoes.length ? 'Cover each trace, then check the safe copy once more.' : 'Add any area the scan missed, or save the clean copy.'}</p>
+          </div>
           <Toolbar
-            hasEchoes={echoes.length > 0}
+            hasEchoes={echoes.some((echo) => echo.bounds)}
             hasRedactions={redactions.length > 0}
             manualMode={manualMode}
-            onToggleManual={() => setManualMode(!manualMode)}
+            onToggleManual={() => setManualMode((value) => !value)}
             onCoverAll={handleCoverAll}
             onRescan={handleRescan}
             onExport={handleExport}
@@ -242,18 +188,15 @@ export default function App() {
           />
           <section className="results-layout">
             <EchoCanvas
-              imageUrl={document.sourceUrl}
-              imageWidth={document.width}
-              imageHeight={document.height}
+              imageUrl={imageDocument.sourceUrl}
+              imageWidth={imageDocument.width}
+              imageHeight={imageDocument.height}
               echoes={echoes}
               redactions={redactions}
               manualMode={manualMode}
               onManualArea={handleManualArea}
               onEchoClick={(id) => {
-                const echo = echoes.find((e) => e.id === id)
-                if (echo?.bounds && !redactions.find((r) => r.echoId === id)) {
-                  handleRedact(id, 'solid')
-                }
+                if (!redactions.some((item) => item.echoId === id)) handleRedact(id, 'solid')
               }}
             />
             <EchoList echoes={echoes} redactions={redactions} onRedact={handleRedact} />

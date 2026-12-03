@@ -1,5 +1,7 @@
-import { useRef, useEffect, useState, type MouseEvent } from 'react'
-import type { Echo, Bounds, Redaction } from '../types/scan'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { renderRedacted } from '../editor/canvas'
+import { dragToBounds, type Point } from '../editor/geometry'
+import type { Bounds, Echo, Redaction } from '../types/scan'
 
 interface EchoCanvasProps {
   imageUrl: string
@@ -12,157 +14,88 @@ interface EchoCanvasProps {
   onEchoClick?: (echoId: string) => void
 }
 
-export function EchoCanvas({
-  imageUrl,
-  imageWidth,
-  imageHeight,
-  echoes,
-  redactions,
-  manualMode,
-  onManualArea,
-  onEchoClick,
-}: EchoCanvasProps) {
+export function EchoCanvas({ imageUrl, imageWidth, imageHeight, echoes, redactions, manualMode, onManualArea, onEchoClick }: EchoCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const containerRef = useRef<HTMLDivElement>(null)
+  const startRef = useRef<Point | null>(null)
   const [drawing, setDrawing] = useState<Bounds | null>(null)
-  const [displayScale, setDisplayScale] = useState(1)
-
-  useEffect(() => {
-    const updateScale = () => {
-      if (!containerRef.current) return
-      const containerWidth = containerRef.current.clientWidth
-      const scale = Math.min(containerWidth / imageWidth, 1)
-      setDisplayScale(scale)
-    }
-    updateScale()
-    window.addEventListener('resize', updateScale)
-    return () => window.removeEventListener('resize', updateScale)
-  }, [imageWidth])
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
-
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-
-    const img = new Image()
-    img.onload = () => {
+    const context = canvas.getContext('2d')
+    if (!context) return
+    const image = new Image()
+    image.onload = () => {
+      image.width = imageWidth
+      image.height = imageHeight
+      const redacted = renderRedacted(image, redactions)
       canvas.width = imageWidth
       canvas.height = imageHeight
-      ctx.drawImage(img, 0, 0)
-
-      // Apply redactions
-      redactions.forEach((r) => {
-        const x = r.bounds.x * imageWidth
-        const y = r.bounds.y * imageHeight
-        const w = r.bounds.width * imageWidth
-        const h = r.bounds.height * imageHeight
-
-        if (r.mode === 'solid') {
-          ctx.fillStyle = '#071413'
-          ctx.fillRect(x, y, w, h)
-        } else if (r.mode === 'blur') {
-          ctx.filter = 'blur(20px)'
-          ctx.drawImage(canvas, x, y, w, h, x, y, w, h)
-          ctx.filter = 'none'
-        } else if (r.mode === 'pixelate') {
-          const pixelSize = 16
-          ctx.imageSmoothingEnabled = false
-          const small = Math.ceil(w / pixelSize)
-          const smallH = Math.ceil(h / pixelSize)
-          ctx.drawImage(canvas, x, y, w, h, x, y, small, smallH)
-          ctx.drawImage(canvas, x, y, small, smallH, x, y, w, h)
-          ctx.imageSmoothingEnabled = true
-        }
-      })
+      context.clearRect(0, 0, imageWidth, imageHeight)
+      context.drawImage(redacted, 0, 0)
     }
-    img.src = imageUrl
+    image.src = imageUrl
   }, [imageUrl, imageWidth, imageHeight, redactions])
 
-  const handleMouseDown = (e: MouseEvent) => {
-    if (!manualMode || !containerRef.current) return
-    const rect = containerRef.current.getBoundingClientRect()
-    const x = (e.clientX - rect.left) / (imageWidth * displayScale)
-    const y = (e.clientY - rect.top) / (imageHeight * displayScale)
-    setDrawing({ x, y, width: 0, height: 0 })
+  const pointFromEvent = (event: PointerEvent): Point | null => {
+    const canvas = canvasRef.current
+    if (!canvas) return null
+    const rect = canvas.getBoundingClientRect()
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top }
   }
 
-  const handleMouseMove = (e: MouseEvent) => {
-    if (!drawing || !containerRef.current) return
-    const rect = containerRef.current.getBoundingClientRect()
-    const x = (e.clientX - rect.left) / (imageWidth * displayScale)
-    const y = (e.clientY - rect.top) / (imageHeight * displayScale)
-    setDrawing({
-      x: Math.min(drawing.x, x),
-      y: Math.min(drawing.y, y),
-      width: Math.abs(x - drawing.x),
-      height: Math.abs(y - drawing.y),
-    })
+  const boundsBetween = (start: Point, end: Point): Bounds | null => {
+    const canvas = canvasRef.current
+    if (!canvas) return null
+    const rect = canvas.getBoundingClientRect()
+    return dragToBounds(start, end, { width: rect.width, height: rect.height }, { width: imageWidth, height: imageHeight })
   }
 
-  const handleMouseUp = () => {
-    if (drawing && onManualArea && drawing.width > 0.01 && drawing.height > 0.01) {
-      onManualArea(drawing)
-    }
+  const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (!manualMode) return
+    const point = pointFromEvent(event)
+    if (!point) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    startRef.current = point
     setDrawing(null)
   }
 
-  const handleEchoClick = (echoId: string) => {
-    if (!manualMode && onEchoClick) {
-      onEchoClick(echoId)
-    }
+  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (!manualMode || !startRef.current) return
+    const point = pointFromEvent(event)
+    if (point) setDrawing(boundsBetween(startRef.current, point))
+  }
+
+  const finishDrawing = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+    if (drawing && drawing.width > .01 && drawing.height > .01) onManualArea?.(drawing)
+    startRef.current = null
+    setDrawing(null)
   }
 
   return (
     <div
-      ref={containerRef}
-      className="canvas-container"
-      style={{ cursor: manualMode ? 'crosshair' : 'default' }}
-      onMouseDown={handleMouseDown}
-      onMouseMove={handleMouseMove}
-      onMouseUp={handleMouseUp}
-      onMouseLeave={handleMouseUp}
+      className={`canvas-container ${manualMode ? 'canvas-container--drawing' : ''}`}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={finishDrawing}
+      onPointerCancel={finishDrawing}
     >
-      <canvas
-        ref={canvasRef}
-        className="result-canvas"
-        style={{
-          width: `${imageWidth * displayScale}px`,
-          height: `${imageHeight * displayScale}px`,
-        }}
-      />
-      {echoes
-        .filter((e) => e.bounds)
-        .map((echo) => {
-          const isCleared = redactions.some((r) => r.echoId === echo.id)
-          return (
-            <button
-              key={echo.id}
-              className={`echo-mark ${isCleared ? 'echo-mark--cleared' : ''} echo-mark--${echo.risk}`}
-              style={{
-                left: `${echo.bounds!.x * 100}%`,
-                top: `${echo.bounds!.y * 100}%`,
-                width: `${echo.bounds!.width * 100}%`,
-                height: `${echo.bounds!.height * 100}%`,
-              }}
-              onClick={() => handleEchoClick(echo.id)}
-              aria-label={`${echo.label}: ${echo.detail}`}
-              disabled={manualMode}
-            />
-          )
-        })}
-      {drawing && (
-        <div
-          className="drawing-rect"
-          style={{
-            left: `${drawing.x * 100}%`,
-            top: `${drawing.y * 100}%`,
-            width: `${drawing.width * 100}%`,
-            height: `${drawing.height * 100}%`,
-          }}
-        />
-      )}
+      <canvas ref={canvasRef} className="result-canvas" aria-label="Picture with privacy covers" />
+      {echoes.filter((echo) => echo.bounds).map((echo) => {
+        const cleared = redactions.some((redaction) => redaction.echoId === echo.id)
+        return (
+          <button
+            key={echo.id}
+            className={`echo-mark ${cleared ? 'echo-mark--cleared' : ''} echo-mark--${echo.risk}`}
+            style={{ left: `${echo.bounds!.x * 100}%`, top: `${echo.bounds!.y * 100}%`, width: `${echo.bounds!.width * 100}%`, height: `${echo.bounds!.height * 100}%` }}
+            onClick={() => !manualMode && onEchoClick?.(echo.id)}
+            aria-label={`${echo.label}. ${echo.detail}`}
+            disabled={manualMode}
+          />
+        )
+      })}
+      {drawing && <div className="drawing-rect" style={{ left: `${drawing.x * 100}%`, top: `${drawing.y * 100}%`, width: `${drawing.width * 100}%`, height: `${drawing.height * 100}%` }} />}
     </div>
   )
 }

@@ -35,7 +35,7 @@ export function Toolbar({
       <button
         className="tool-btn"
         onClick={onCoverAll}
-        disabled={!hasEchoes || hasRedactions}
+        disabled={!hasEchoes}
         aria-label="Cover all traces with solid color"
       >
         Cover all

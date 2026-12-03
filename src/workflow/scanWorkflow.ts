@@ -1,31 +1,15 @@
-/**
- * Safe scan workflow: validates image, connects detectors, handles AbortSignal.
- */
-
 import { runScanPipeline, type Detector } from '../scan/pipeline'
-import { readImageData, readOcrEchoes, readQrEchoes, readMetadataEchoes } from '../scan/adapters'
-import type { Echo, ScanResult } from '../types/scan'
-import {
-  validateImage,
-  isValidImageResult,
-} from './imageValidation'
+import { readImageData, readMetadataEchoes, readOcrEchoes, readQrEchoes } from '../scan/adapters'
+import type { Echo } from '../types/scan'
+import { validateImage, isValidImageResult } from './imageValidation'
 import { UrlManager } from './urlLifecycle'
-import { captureDetectorError, createSafeErrorMessage } from './errorHandling'
-import type { WorkflowContext, ScanWorkflowOptions, BrowserApis } from './types'
+import { captureDetectorError } from './errorHandling'
+import type { BrowserApis, ScanWorkflowOptions } from './types'
 
-/**
- * Default browser APIs for injection in tests.
- */
 function getDefaultApis(): BrowserApis {
-  return {
-    createImageBitmap,
-    URL,
-  }
+  return { createImageBitmap, URL }
 }
 
-/**
- * Result of a complete scan workflow.
- */
 export interface ScanWorkflowResult {
   success: boolean
   echoes: Echo[]
@@ -35,181 +19,92 @@ export interface ScanWorkflowResult {
   urlManager?: UrlManager
 }
 
-/**
- * Run the full scan workflow:
- * 1. Validate image format and size
- * 2. Load image data
- * 3. Create detector pipeline with built-in detectors
- * 4. Handle AbortSignal
- * 5. Return partial results even if detectors fail
- */
-export async function scanWorkflow(
-  file: File,
-  options: ScanWorkflowOptions = {},
-): Promise<ScanWorkflowResult> {
+const cancelled = (): ScanWorkflowResult => ({
+  success: false,
+  echoes: [],
+  warnings: [],
+  error: 'The scan was cancelled.',
+})
+
+export async function scanWorkflow(file: File, options: ScanWorkflowOptions = {}): Promise<ScanWorkflowResult> {
   const apis = options.apis ?? getDefaultApis()
   const urlManager = new UrlManager(apis)
   let imageUrl: string | undefined
 
   try {
-    // Check abort signal early
-    if (options.signal?.aborted) {
-      return {
-        success: false,
-        echoes: [],
-        warnings: [],
-        error: 'The scan was cancelled.',
-      }
-    }
+    if (options.signal?.aborted) return cancelled()
+    options.onProgress?.({ stage: 'loading', value: 0.05, message: 'Opening the picture…' })
 
-    // Step 1: Validate image
     const validation = await validateImage(file, apis)
     if (!isValidImageResult(validation)) {
-      return {
-        success: false,
-        echoes: [],
-        warnings: [],
-        error: validation.error,
-      }
+      return { success: false, echoes: [], warnings: [], error: validation.error }
     }
 
-    const { width, height } = validation
-
-    // Step 2: Create source URL and image data
     imageUrl = urlManager.create(file)
-
-    // Check abort signal
     if (options.signal?.aborted) {
-      return {
-        success: false,
-        echoes: [],
-        warnings: [],
-        error: 'The scan was cancelled.',
-      }
+      urlManager.revokeAll()
+      return cancelled()
     }
 
     let imageData: ImageData | undefined
     try {
       imageData = await readImageData(file)
     } catch {
-      // OCR and QR will fail, but metadata scan can continue
+      // Metadata and OCR may still finish when pixel reading fails.
     }
 
-    // Step 3: Build detector list
     const detectors: Detector[] = [
       {
         id: 'metadata',
         run: async () => {
-          try {
-            return await readMetadataEchoes(file)
-          } catch (error) {
-            const { logged } = captureDetectorError(error, {
-              detectorId: 'metadata',
-              source: 'Metadata scan',
-            })
-            if (logged) console.debug('Metadata scan error (safe)')
-            return []
-          }
+          options.onProgress?.({ stage: 'metadata', value: 0.2, message: 'Checking saved file details…' })
+          return readMetadataEchoes(file)
         },
       },
       {
         id: 'ocr',
         run: async () => {
-          if (!imageData) return []
-          try {
-            return await readOcrEchoes(file)
-          } catch (error) {
-            const { logged } = captureDetectorError(error, {
-              detectorId: 'ocr',
-              source: 'Text scan',
-            })
-            if (logged) console.debug('Text scan error (safe)')
-            return []
-          }
+          options.onProgress?.({ stage: 'text', value: 0.45, message: 'Reading visible text…' })
+          return readOcrEchoes(file)
         },
       },
       {
         id: 'qr',
         run: async () => {
+          options.onProgress?.({ stage: 'codes', value: 0.75, message: 'Checking hidden codes…' })
           if (!imageData) return []
-          try {
-            return await readQrEchoes(file)
-          } catch (error) {
-            const { logged } = captureDetectorError(error, {
-              detectorId: 'qr',
-              source: 'QR scan',
-            })
-            if (logged) console.debug('QR scan error (safe)')
-            return []
-          }
+          return readQrEchoes(file)
         },
       },
     ]
 
-    // Step 4: Create workflow context
-    const context = {
-      file,
-      imageData,
-      sourceUrl: imageUrl,
-      width,
-      height,
-      apis,
-    }
+    const pipelinePromise = runScanPipeline(
+      { file, imageData, width: validation.width, height: validation.height },
+      detectors,
+    )
 
-    // Step 5: Run pipeline with abort support
-    const pipelinePromise = runScanPipeline(context, detectors)
+    const outcome = options.signal
+      ? await Promise.race([
+          pipelinePromise,
+          new Promise<never>((_, reject) => {
+            options.signal!.addEventListener('abort', () => reject(new Error('scan_cancelled')), { once: true })
+          }),
+        ])
+      : await pipelinePromise
 
-    let result: ScanResult
-    try {
-      const { result: pipelineResult } = await (options.signal
-        ? Promise.race([
-            pipelinePromise,
-            new Promise<never>((_, reject) => {
-              options.signal!.addEventListener('abort', () => {
-                reject(new Error('The scan was cancelled.'))
-              }, { once: true })
-            }),
-          ])
-        : pipelinePromise)
-      result = pipelineResult
-    } catch (error) {
-      if (error instanceof Error && error.message === 'The scan was cancelled.') {
-        return {
-          success: false,
-          echoes: [],
-          warnings: [],
-          error: 'The scan was cancelled.',
-          imageUrl,
-          urlManager,
-        }
-      }
-      throw error
-    }
-
+    options.onProgress?.({ stage: 'complete', value: 1, message: 'The picture has been checked.' })
     return {
       success: true,
-      echoes: result.echoes,
-      warnings: [],
+      echoes: outcome.result.echoes,
+      warnings: outcome.warnings.map(() => 'One check could not finish. The other results are still usable.'),
       imageUrl,
       urlManager,
     }
   } catch (error) {
-    // Revoke URL on error
-    if (imageUrl) {
-      urlManager.revoke(imageUrl)
-    }
-
-    const { message } = captureDetectorError(error, {
-      detectorId: 'workflow',
-      source: 'Scan',
-    })
-
-    return {
-      success: false,
-      echoes: [],
-      warnings: [],
-      error: message,
-    }
+    urlManager.revokeAll()
+    if (error instanceof Error && error.message === 'scan_cancelled') return cancelled()
+    const { message } = captureDetectorError(error, { detectorId: 'workflow', source: 'Scan' })
+    return { success: false, echoes: [], warnings: [], error: message }
   }
 }
 

@@ -1,7 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700&display=swap');
-
 :root {
-  font-family: 'Manrope', sans-serif;
+  font-family: Manrope, Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #e9eee8;
   background: #071413;
   font-synthesis: none;
@@ -30,7 +28,7 @@ button { cursor: pointer; }
 
 /* File input state */
 .hero { padding: clamp(4rem, 11vw, 9rem) 0 clamp(3rem, 7vw, 6rem); max-width: 760px; }
-.eyebrow, .formats { font-family: 'DM Mono', monospace; color: var(--mint); text-transform: uppercase; letter-spacing: .12em; font-size: .72rem; }
+.eyebrow, .formats { font-family: "DM Mono", "SFMono-Regular", Consolas, monospace; color: var(--mint); text-transform: uppercase; letter-spacing: .12em; font-size: .72rem; }
 h1 { margin: .5rem 0 1rem; font-size: clamp(3.5rem, 10vw, 8.5rem); line-height: .88; letter-spacing: -.075em; max-width: 10ch; font-weight: 600; }
 .hero > p:not(.eyebrow, .formats) { max-width: 38rem; color: var(--muted); font-size: clamp(1rem, 2vw, 1.25rem); }
 
@@ -54,6 +52,12 @@ h1 { margin: .5rem 0 1rem; font-size: clamp(3.5rem, 10vw, 8.5rem); line-height: 
 .scan-message { font-family: 'DM Mono', monospace; color: var(--mint); text-transform: uppercase; letter-spacing: .1em; font-size: .75rem; margin: 0; }
 .scan-percent { font-family: 'DM Mono', monospace; color: var(--muted); margin: 0; }
 
+.result-summary { padding: clamp(2.5rem, 7vw, 5rem) 0 1rem; max-width: 760px; }
+.result-summary h1 { font-size: clamp(2.5rem, 6vw, 5.5rem); }
+.result-summary > p:last-child { color: var(--muted); max-width: 38rem; }
+.notice { margin: 1rem 0 0; padding: .75rem 1rem; border-left: 2px solid var(--amber); background: rgba(243,189,114,.06); color: var(--muted); font-size: .85rem; }
+.notice--error { border-color: var(--danger); background: rgba(255,143,116,.07); color: #ffd3c9; }
+
 /* Results layout */
 .toolbar { display: flex; gap: .75rem; padding: 2rem 0 1.5rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .tool-btn { border: 1px solid var(--line); background: transparent; color: inherit; padding: .7rem 1rem; display: inline-flex; align-items: center; gap: .5rem; font-size: .85rem; }
@@ -66,8 +70,9 @@ h1 { margin: .5rem 0 1rem; font-size: clamp(3.5rem, 10vw, 8.5rem); line-height: 
 .results-layout { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(300px, .7fr); gap: 2rem; padding-top: 2rem; }
 
 /* Canvas */
-.canvas-container { position: relative; border: 1px solid var(--line); background: repeating-linear-gradient(90deg, transparent 0 79px, rgba(158,233,203,.03) 80px), repeating-linear-gradient(0deg, transparent 0 79px, rgba(158,233,203,.03) 80px), var(--surface); overflow: hidden; }
-.result-canvas { display: block; max-width: 100%; }
+.canvas-container { position: relative; width: 100%; max-width: 1200px; border: 1px solid var(--line); background: repeating-linear-gradient(90deg, transparent 0 79px, rgba(158,233,203,.03) 80px), repeating-linear-gradient(0deg, transparent 0 79px, rgba(158,233,203,.03) 80px), var(--surface); overflow: hidden; }
+.canvas-container--drawing { cursor: crosshair; touch-action: none; }
+.result-canvas { display: block; width: 100%; height: auto; }
 
 .echo-mark { position: absolute; border: 1px solid var(--amber); box-shadow: 0 0 0 4px rgba(243,189,114,.08); animation: breathe 2.4s ease-in-out infinite; padding: 0; background: transparent; }
 .echo-mark::before { content: ''; position: absolute; width: 6px; height: 6px; left: -3px; top: -3px; background: currentColor; border-radius: 50%; }

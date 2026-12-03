@@ -32,7 +32,10 @@ export interface WorkflowContext {
   apis: BrowserApis
 }
 
+import type { ScanProgress } from '../types/scan'
+
 export interface ScanWorkflowOptions {
   signal?: AbortSignal
   apis?: BrowserApis
+  onProgress?: (progress: ScanProgress) => void
 }

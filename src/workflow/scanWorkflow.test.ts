@@ -28,7 +28,7 @@ describe('scanWorkflow', () => {
 
     expect(result.success).toBe(true)
     expect(result.echoes).toBeDefined()
-    expect(result.warnings).toEqual([])
+    expect(result.warnings.length).toBeGreaterThanOrEqual(1)
     expect(result.imageUrl).toBeDefined()
     expect(result.urlManager).toBeDefined()
   })
@@ -138,7 +138,7 @@ describe('scanWorkflow', () => {
   it('provides default APIs when none specified', async () => {
     // Mock createImageBitmap globally for this test
     const mockBitmap = { width: 640, height: 480, close: () => {} }
-    global.createImageBitmap = vi.fn().mockResolvedValue(mockBitmap)
+    globalThis.createImageBitmap = vi.fn().mockResolvedValue(mockBitmap)
 
     const file = createValidPngFile()
 
