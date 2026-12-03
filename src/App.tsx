@@ -31,6 +31,7 @@ export default function App() {
   const [nextEchoId, setNextEchoId] = useState(1)
   const [error, setError] = useState<string | null>(null)
   const [warnings, setWarnings] = useState<string[]>([])
+  const [saved, setSaved] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
 
   useEffect(() => () => {
@@ -44,6 +45,7 @@ export default function App() {
     abortRef.current = controller
     setState('scanning')
     setError(null)
+    setSaved(false)
     setWarnings([])
     setProgress({ stage: 'loading', value: 0.02, message: 'Opening the picture…' })
 
@@ -82,6 +84,7 @@ export default function App() {
   }
 
   const handleRedact = (echoId: string, mode: Redaction['mode']) => {
+    setSaved(false)
     const echo = echoes.find((item) => item.id === echoId)
     if (!echo?.bounds) return
     setRedactions((current) => {
@@ -93,6 +96,7 @@ export default function App() {
   }
 
   const handleManualArea = (bounds: Bounds) => {
+    setSaved(false)
     const id = `manual-${nextEchoId}`
     setNextEchoId((value) => value + 1)
     const echo: Echo = {
@@ -111,6 +115,7 @@ export default function App() {
   }
 
   const handleCoverAll = () => {
+    setSaved(false)
     setRedactions(echoes.flatMap((echo) => echo.bounds ? [{ echoId: echo.id, bounds: echo.bounds, mode: 'solid' as const }] : []))
   }
 
@@ -135,6 +140,7 @@ export default function App() {
   const handleExport = async () => {
     try {
       downloadBlob(await makeSafeBlob())
+      setSaved(true)
     } catch {
       setError('The safe copy could not be made. Try a smaller picture.')
     }
@@ -149,6 +155,7 @@ export default function App() {
     setManualMode(false)
     setError(null)
     setWarnings([])
+    setSaved(false)
     setState('idle')
     setNextEchoId(1)
   }
@@ -165,6 +172,7 @@ export default function App() {
 
       {error && <p className="notice notice--error" role="alert">{error}</p>}
       {warnings.map((warning, index) => <p className="notice" key={`${warning}-${index}`}>{warning}</p>)}
+      {saved && <p className="notice notice--success" role="status">Safe copy downloaded. The original picture is unchanged.</p>}
 
       {state === 'idle' && <FileInput onFile={handleFile} />}
       {state === 'scanning' && imageDocument && <ScanProgress progress={progress} imageUrl={imageDocument.sourceUrl} />}
