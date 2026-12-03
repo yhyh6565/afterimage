@@ -114,8 +114,20 @@ h1 { margin: .5rem 0 1rem; font-size: clamp(3.5rem, 10vw, 8.5rem); line-height: 
   .toolbar { justify-content: center; }
 }
 
+@media (max-width: 480px) {
+  .app-shell { padding: 0 1rem 2rem; overflow-x: hidden; }
+  .hero { width: 100%; min-width: 0; padding-top: 4rem; }
+  .hero > p { max-width: 100%; overflow-wrap: anywhere; }
+  .dropzone { width: 100%; min-width: 0; padding: 2rem 1rem; }
+  .dropzone p { max-width: 100%; overflow-wrap: anywhere; }
+  .primary { width: 100%; justify-content: center; }
+  .toolbar { align-items: stretch; }
+  .tool-btn { flex: 1 1 calc(50% - .5rem); justify-content: center; }
+  .toolbar-hint { flex-basis: 100%; text-align: center; }
+}
+
 @media (max-width: 360px) {
-  .app-shell { padding: 0 1rem 2rem; }
+  .app-shell { padding: 0 .75rem 2rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
