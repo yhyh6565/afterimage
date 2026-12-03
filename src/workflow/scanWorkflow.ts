@@ -27,6 +27,19 @@ const cancelled = (): ScanWorkflowResult => ({
   error: 'The scan was cancelled.',
 })
 
+async function withDeadline<T>(run: (signal: AbortSignal) => Promise<T>, outerSignal?: AbortSignal, milliseconds = 45_000): Promise<T> {
+  const controller = new AbortController()
+  const relayAbort = () => controller.abort()
+  outerSignal?.addEventListener('abort', relayAbort, { once: true })
+  const timer = window.setTimeout(() => controller.abort(), milliseconds)
+  try {
+    return await run(controller.signal)
+  } finally {
+    window.clearTimeout(timer)
+    outerSignal?.removeEventListener('abort', relayAbort)
+  }
+}
+
 export async function scanWorkflow(file: File, options: ScanWorkflowOptions = {}): Promise<ScanWorkflowResult> {
   const apis = options.apis ?? getDefaultApis()
   const urlManager = new UrlManager(apis)
@@ -59,7 +72,7 @@ export async function scanWorkflow(file: File, options: ScanWorkflowOptions = {}
         id: 'vision',
         run: async () => {
           options.onProgress?.({ stage: 'vision', value: 0.18, message: 'Looking for faces…' })
-          return readFaceEchoes(file, options.signal)
+          return withDeadline((signal) => readFaceEchoes(file, signal), options.signal)
         },
       },
       {
@@ -73,7 +86,7 @@ export async function scanWorkflow(file: File, options: ScanWorkflowOptions = {}
         id: 'ocr',
         run: async () => {
           options.onProgress?.({ stage: 'text', value: 0.58, message: 'Reading emails, phone numbers, and keys…' })
-          return readOcrEchoes(file, options.signal)
+          return withDeadline((signal) => readOcrEchoes(file, signal), options.signal)
         },
       },
       {
