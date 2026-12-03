@@ -1,0 +1,114 @@
+import { runScanPipeline, type Detector } from '../scan/pipeline'
+import { readImageData, readMetadataEchoes, readOcrEchoes, readQrEchoes } from '../scan/adapters'
+import type { Echo } from '../types/scan'
+import { validateImage, isValidImageResult } from './imageValidation'
+import { UrlManager } from './urlLifecycle'
+import { captureDetectorError } from './errorHandling'
+import type { BrowserApis, ScanWorkflowOptions } from './types'
+
+function getDefaultApis(): BrowserApis {
+  return { createImageBitmap, URL }
+}
+
+export interface ScanWorkflowResult {
+  success: boolean
+  echoes: Echo[]
+  warnings: string[]
+  error?: string
+  imageUrl?: string
+  urlManager?: UrlManager
+}
+
+const cancelled = (): ScanWorkflowResult => ({
+  success: false,
+  echoes: [],
+  warnings: [],
+  error: 'The scan was cancelled.',
+})
+
+export async function scanWorkflow(file: File, options: ScanWorkflowOptions = {}): Promise<ScanWorkflowResult> {
+  const apis = options.apis ?? getDefaultApis()
+  const urlManager = new UrlManager(apis)
+  let imageUrl: string | undefined
+
+  try {
+    if (options.signal?.aborted) return cancelled()
+    options.onProgress?.({ stage: 'loading', value: 0.05, message: 'Opening the picture…' })
+
+    const validation = await validateImage(file, apis)
+    if (!isValidImageResult(validation)) {
+      return { success: false, echoes: [], warnings: [], error: validation.error }
+    }
+
+    imageUrl = urlManager.create(file)
+    if (options.signal?.aborted) {
+      urlManager.revokeAll()
+      return cancelled()
+    }
+
+    let imageData: ImageData | undefined
+    try {
+      imageData = await readImageData(file)
+    } catch {
+      // Metadata and OCR may still finish when pixel reading fails.
+    }
+
+    const detectors: Detector[] = [
+      {
+        id: 'metadata',
+        run: async () => {
+          options.onProgress?.({ stage: 'metadata', value: 0.2, message: 'Checking saved file details…' })
+          return readMetadataEchoes(file)
+        },
+      },
+      {
+        id: 'ocr',
+        run: async () => {
+          options.onProgress?.({ stage: 'text', value: 0.45, message: 'Reading visible text…' })
+          return readOcrEchoes(file)
+        },
+      },
+      {
+        id: 'qr',
+        run: async () => {
+          options.onProgress?.({ stage: 'codes', value: 0.75, message: 'Checking hidden codes…' })
+          if (!imageData) return []
+          return readQrEchoes(file)
+        },
+      },
+    ]
+
+    const pipelinePromise = runScanPipeline(
+      { file, imageData, width: validation.width, height: validation.height },
+      detectors,
+    )
+
+    const outcome = options.signal
+      ? await Promise.race([
+          pipelinePromise,
+          new Promise<never>((_, reject) => {
+            options.signal!.addEventListener('abort', () => reject(new Error('scan_cancelled')), { once: true })
+          }),
+        ])
+      : await pipelinePromise
+
+    options.onProgress?.({ stage: 'complete', value: 1, message: 'The picture has been checked.' })
+    return {
+      success: true,
+      echoes: outcome.result.echoes,
+      warnings: outcome.warnings.map(() => 'One check could not finish. The other results are still usable.'),
+      imageUrl,
+      urlManager,
+    }
+  } catch (error) {
+    urlManager.revokeAll()
+    if (error instanceof Error && error.message === 'scan_cancelled') return cancelled()
+    const { message } = captureDetectorError(error, { detectorId: 'workflow', source: 'Scan' })
+    return { success: false, echoes: [], warnings: [], error: message }
+  }
+}
+
+export { UrlManager } from './urlLifecycle'
+export type { ObjectUrlRef, BrowserApis, WorkflowContext, ScanWorkflowOptions } from './types'
+export { validateImage, getImageSize } from './imageValidation'
+export { captureDetectorError, createSafeErrorMessage } from './errorHandling'
