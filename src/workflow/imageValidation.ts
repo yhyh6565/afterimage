@@ -6,6 +6,7 @@ import type { ImageValidationResult, ImageSizeInfo, BrowserApis } from './types'
 
 const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 const MAX_SIZE_BYTES = 20 * 1024 * 1024 // 20MB
+const MAX_PIXELS = 24_000_000
 
 export function validateImageFormat(file: File): ImageValidationResult {
   if (!ALLOWED_TYPES.includes(file.type)) {
@@ -52,7 +53,10 @@ export async function validateImage(
   if (!sizeCheck.valid) return sizeCheck
 
   try {
-    return await getImageSize(file, apis)
+    const size = await getImageSize(file, apis)
+    if (size.width <= 0 || size.height <= 0) return { valid: false, error: 'The image has no visible area.' }
+    if (size.width * size.height > MAX_PIXELS) return { valid: false, error: 'The image has too many pixels. Choose a smaller copy.' }
+    return size
   } catch {
     return { valid: false, error: 'The image could not be read.' }
   }

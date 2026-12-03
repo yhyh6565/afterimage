@@ -1,4 +1,5 @@
 import { runScanPipeline, type Detector } from '../scan/pipeline'
+import { readFaceEchoes } from '../scan/face'
 import { readImageData, readMetadataEchoes, readOcrEchoes, readQrEchoes } from '../scan/adapters'
 import type { Echo } from '../types/scan'
 import { validateImage, isValidImageResult } from './imageValidation'
@@ -55,23 +56,30 @@ export async function scanWorkflow(file: File, options: ScanWorkflowOptions = {}
 
     const detectors: Detector[] = [
       {
+        id: 'vision',
+        run: async () => {
+          options.onProgress?.({ stage: 'vision', value: 0.18, message: 'Looking for faces…' })
+          return readFaceEchoes(file, options.signal)
+        },
+      },
+      {
         id: 'metadata',
         run: async () => {
-          options.onProgress?.({ stage: 'metadata', value: 0.2, message: 'Checking saved file details…' })
+          options.onProgress?.({ stage: 'metadata', value: 0.35, message: 'Checking saved file details…' })
           return readMetadataEchoes(file)
         },
       },
       {
         id: 'ocr',
         run: async () => {
-          options.onProgress?.({ stage: 'text', value: 0.45, message: 'Reading visible text…' })
-          return readOcrEchoes(file)
+          options.onProgress?.({ stage: 'text', value: 0.58, message: 'Reading emails, phone numbers, and keys…' })
+          return readOcrEchoes(file, options.signal)
         },
       },
       {
         id: 'qr',
         run: async () => {
-          options.onProgress?.({ stage: 'codes', value: 0.75, message: 'Checking hidden codes…' })
+          options.onProgress?.({ stage: 'codes', value: 0.85, message: 'Checking QR codes…' })
           if (!imageData) return []
           return readQrEchoes(file)
         },

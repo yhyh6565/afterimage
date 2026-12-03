@@ -23,12 +23,25 @@ function applySolid(context: CanvasRenderingContext2D, rect: PixelBounds) {
 
 function applyBlur(context: CanvasRenderingContext2D, rect: PixelBounds) {
   const radius = blurRadius(rect)
+  const snapshot = makeCanvas(rect.width + radius * 2, rect.height + radius * 2)
+  const snapshotContext = getContext(snapshot)
+  snapshotContext.drawImage(
+    context.canvas,
+    rect.x - radius,
+    rect.y - radius,
+    rect.width + radius * 2,
+    rect.height + radius * 2,
+    0,
+    0,
+    snapshot.width,
+    snapshot.height,
+  )
   context.save()
   context.beginPath()
   context.rect(rect.x, rect.y, rect.width, rect.height)
   context.clip()
   context.filter = `blur(${radius}px)`
-  context.drawImage(context.canvas, rect.x, rect.y, rect.width, rect.height, rect.x - radius, rect.y - radius, rect.width + radius * 2, rect.height + radius * 2)
+  context.drawImage(snapshot, rect.x - radius, rect.y - radius)
   context.restore()
 }
 

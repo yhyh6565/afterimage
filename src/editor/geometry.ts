@@ -71,5 +71,5 @@ export function pixelBlockSize(rect: PixelBounds): number {
 }
 
 export function blurRadius(rect: PixelBounds): number {
-  return Math.max(6, Math.round(Math.min(rect.width, rect.height) / 4))
+  return Math.max(12, Math.round(Math.min(rect.width, rect.height) / 3))
 }

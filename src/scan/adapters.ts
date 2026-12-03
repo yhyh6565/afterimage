@@ -1,3 +1,6 @@
+import workerPath from '../../node_modules/tesseract.js/dist/worker.min.js?url'
+import corePath from '../../node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js?url'
+import englishModelPath from '../../node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz?url'
 import type { Echo } from '../types/scan'
 import { metadataToEchoes } from './metadata'
 import { ocrLinesToEchoes, type OcrLine } from './ocr'
@@ -28,13 +31,28 @@ export async function readQrEchoes(file: Blob): Promise<Echo[]> {
   return detectQrCode(await readImageData(file))
 }
 
-export async function readOcrEchoes(file: Blob): Promise<Echo[]> {
-  const { createWorker } = await import('tesseract.js')
-  const worker = await createWorker('eng')
+export async function readOcrEchoes(file: Blob, signal?: AbortSignal): Promise<Echo[]> {
+  if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) return []
+  const [{ createWorker, OEM }, modelResponse] = await Promise.all([
+    import('tesseract.js'),
+    fetch(englishModelPath),
+  ])
+  if (!modelResponse.ok) throw new Error('The local text reader could not start.')
+  const model = new Uint8Array(await modelResponse.arrayBuffer())
+  const worker = await createWorker([{ code: 'eng', data: model }], OEM.LSTM_ONLY, { workerPath, corePath })
+
   try {
-    const { data } = await worker.recognize(file, {}, { blocks: true })
+    if (signal?.aborted) throw new Error('scan_cancelled')
+    const recognition = worker.recognize(file, {}, { blocks: true })
+    const result = signal
+      ? await Promise.race([
+          recognition,
+          new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(new Error('scan_cancelled')), { once: true })),
+        ])
+      : await recognition
+
     const lines: OcrLine[] = []
-    for (const block of data.blocks ?? []) {
+    for (const block of result.data.blocks ?? []) {
       for (const paragraph of block.paragraphs) {
         for (const line of paragraph.lines) lines.push({ text: line.text, bbox: line.bbox })
       }
