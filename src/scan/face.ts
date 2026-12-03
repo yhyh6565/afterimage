@@ -34,10 +34,19 @@ export async function readFaceEchoes(file: Blob, signal?: AbortSignal): Promise<
   try {
     if (signal?.aborted) throw new Error('scan_cancelled')
     const { FaceDetector } = await import('@mediapipe/tasks-vision')
-    detector = await FaceDetector.createFromOptions(
+    const detectorPromise = FaceDetector.createFromOptions(
       { wasmLoaderPath, wasmBinaryPath },
       { baseOptions: { modelAssetPath, delegate: 'CPU' }, runningMode: 'IMAGE', minDetectionConfidence: 0.5 },
-    )
+    ).then((created) => {
+      if (signal?.aborted) created.close()
+      return created
+    })
+    detector = signal
+      ? await Promise.race([
+          detectorPromise,
+          new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(new Error('scan_cancelled')), { once: true })),
+        ])
+      : await detectorPromise
     if (signal?.aborted) throw new Error('scan_cancelled')
     const boxes = detector.detect(bitmap).detections.flatMap((detection) => detection.boundingBox ? [detection.boundingBox] : [])
     return faceBoxesToEchoes(boxes, bitmap)
