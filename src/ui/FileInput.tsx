@@ -50,7 +50,7 @@ export function FileInput({ onFile }: FileInputProps) {
     <section className="hero" aria-labelledby="hero-title">
       <p className="eyebrow">Screenshot privacy check</p>
       <h1 id="hero-title">Your picture remembers.</h1>
-      <p>Find emails, phone numbers, locations, and hidden codes before sharing.</p>
+      <p>Find private text and codes before sharing.</p>
       <p className="privacy-promise"><LockKeyhole aria-hidden="true" /> No upload. Everything stays in this tab.</p>
       {error && <p className="notice notice--error" role="alert">{error}</p>}
       <div
@@ -63,7 +63,7 @@ export function FileInput({ onFile }: FileInputProps) {
         aria-label="Drop, paste, or choose a picture"
       >
         <Upload aria-hidden="true" />
-        <p><strong>Drop a picture here</strong> or paste from clipboard</p>
+        <p><strong>Drop a picture</strong> or paste one</p>
         <div className="input-actions">
           <button className="primary" type="button" onClick={() => inputRef.current?.click()}>
             <ScanLine aria-hidden="true" /> Choose a picture
