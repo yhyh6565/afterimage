@@ -31,6 +31,9 @@ button { cursor: pointer; }
 .eyebrow, .formats { font-family: "DM Mono", "SFMono-Regular", Consolas, monospace; color: var(--mint); text-transform: uppercase; letter-spacing: .12em; font-size: .72rem; }
 h1 { margin: .5rem 0 1rem; font-size: clamp(3.5rem, 10vw, 8.5rem); line-height: .88; letter-spacing: -.075em; max-width: 10ch; font-weight: 600; }
 .hero > p:not(.eyebrow, .formats) { max-width: 38rem; color: var(--muted); font-size: clamp(1rem, 2vw, 1.25rem); }
+.privacy-promise { display: inline-flex; align-items: center; gap: .5rem; color: var(--mint) !important; font-size: .82rem !important; }
+.privacy-promise svg { width: 1rem; }
+.toolbar-hint { align-self: center; color: var(--mint); font-size: .78rem; }
 
 .dropzone { border: 2px dashed var(--line); background: var(--surface); padding: clamp(2rem, 6vw, 4rem); margin-top: 2rem; display: flex; flex-direction: column; align-items: center; gap: 1rem; border-radius: 4px; }
 .dropzone svg { width: 2.5rem; height: 2.5rem; color: var(--mint); }

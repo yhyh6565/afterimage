@@ -6,7 +6,7 @@ describe('App', () => {
   it('renders initial state with file input', () => {
     render(<App />)
     expect(screen.getByText(/Your picture remembers/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Choose a picture/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Choose a picture$/i })).toBeInTheDocument()
   })
 
   it('shows privacy message', () => {

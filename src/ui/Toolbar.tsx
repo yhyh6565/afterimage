@@ -52,12 +52,12 @@ export function Toolbar({
       <button
         className="tool-btn tool-btn--primary"
         onClick={onExport}
-        disabled={!hasRedactions}
-        aria-label="Download safe copy"
+        aria-label="Download a safe PNG copy"
       >
         <Download aria-hidden="true" />
         Safe copy
       </button>
+      {manualMode && <span className="toolbar-hint" role="status">Drag across the part you want to hide.</span>}
       <button className="tool-btn" onClick={onReset} aria-label="Start with new image">
         <RotateCcw aria-hidden="true" />
         New image

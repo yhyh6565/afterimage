@@ -156,7 +156,7 @@ export default function App() {
   return (
     <main className="app-shell">
       <header className="topbar">
-        <a className="wordmark" href="/" aria-label="Afterimage home">
+        <a className="wordmark" href={import.meta.env.BASE_URL} aria-label="Afterimage home">
           <Eye aria-hidden="true" />
           <span>Afterimage</span>
         </a>
