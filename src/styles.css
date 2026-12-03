@@ -43,6 +43,9 @@ h1 { margin: .5rem 0 1rem; font-size: clamp(3.5rem, 10vw, 8.5rem); line-height: 
 .primary { border: 1px solid var(--mint); background: var(--mint); color: #071413; padding: .9rem 1.15rem; display: inline-flex; align-items: center; gap: .55rem; font-weight: 700; }
 .primary:hover { background: transparent; color: var(--mint); }
 .primary:disabled { opacity: .4; cursor: not-allowed; }
+.input-actions { display: flex; align-items: center; justify-content: center; gap: .75rem; flex-wrap: wrap; }
+.secondary { border: 1px solid var(--line); color: var(--mint); padding: .9rem 1.15rem; font-weight: 600; }
+.secondary:hover { border-color: var(--mint); }
 .formats { margin-top: .75rem; color: var(--muted); }
 
 /* Scan progress */
@@ -120,7 +123,8 @@ h1 { margin: .5rem 0 1rem; font-size: clamp(3.5rem, 10vw, 8.5rem); line-height: 
   .hero > p { max-width: 100%; overflow-wrap: anywhere; }
   .dropzone { width: 100%; min-width: 0; padding: 2rem 1rem; }
   .dropzone p { max-width: 100%; overflow-wrap: anywhere; }
-  .primary { width: 100%; justify-content: center; }
+  .input-actions { width: 100%; }
+  .primary, .secondary { width: 100%; justify-content: center; }
   .toolbar { align-items: stretch; }
   .tool-btn { flex: 1 1 calc(50% - .5rem); justify-content: center; }
   .toolbar-hint { flex-basis: 100%; text-align: center; }

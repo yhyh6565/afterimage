@@ -35,6 +35,17 @@ export function FileInput({ onFile }: FileInputProps) {
     else setError('The clipboard does not contain a picture.')
   }
 
+  const handleDemo = async () => {
+    setError(null)
+    try {
+      const response = await fetch(`${import.meta.env.BASE_URL}demo-afterimage.png`)
+      if (!response.ok) throw new Error('demo_load_failed')
+      onFile(new File([await response.blob()], 'afterimage-demo.png', { type: 'image/png' }))
+    } catch {
+      setError('The demo picture could not be opened. Choose your own picture instead.')
+    }
+  }
+
   return (
     <section className="hero" aria-labelledby="hero-title">
       <p className="eyebrow">Screenshot privacy check</p>
@@ -53,9 +64,12 @@ export function FileInput({ onFile }: FileInputProps) {
       >
         <Upload aria-hidden="true" />
         <p><strong>Drop a picture here</strong> or paste from clipboard</p>
-        <button className="primary" type="button" onClick={() => inputRef.current?.click()}>
-          <ScanLine aria-hidden="true" /> Choose a picture
-        </button>
+        <div className="input-actions">
+          <button className="primary" type="button" onClick={() => inputRef.current?.click()}>
+            <ScanLine aria-hidden="true" /> Choose a picture
+          </button>
+          <button className="secondary" type="button" onClick={handleDemo}>Try the demo</button>
+        </div>
         <p className="formats">PNG, JPEG, or WebP · 20 MB max</p>
         <input
           ref={inputRef}
