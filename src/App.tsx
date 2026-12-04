@@ -51,6 +51,7 @@ export default function App() {
 
     const result = await scanWorkflow(scanFile, {
       signal: controller.signal,
+      knownSize: { width: doc.width, height: doc.height },
       onProgress: setProgress,
     })
     result.urlManager?.revokeAll()

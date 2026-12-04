@@ -37,5 +37,6 @@ import type { ScanProgress } from '../types/scan'
 export interface ScanWorkflowOptions {
   signal?: AbortSignal
   apis?: BrowserApis
+  knownSize?: ImageSizeInfo
   onProgress?: (progress: ScanProgress) => void
 }
