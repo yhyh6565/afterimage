@@ -1,6 +1,5 @@
 import workerPath from '../../node_modules/tesseract.js/dist/worker.min.js?url'
 import corePath from '../../node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js?url'
-import englishModelPath from '../../node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz?url'
 import type { Echo } from '../types/scan'
 import { metadataToEchoes } from './metadata'
 import { ocrLinesToEchoes, type OcrLine } from './ocr'
@@ -33,13 +32,13 @@ export async function readQrEchoes(file: Blob): Promise<Echo[]> {
 
 export async function readOcrEchoes(file: Blob, signal?: AbortSignal): Promise<Echo[]> {
   if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) return []
-  const [{ createWorker, OEM }, modelResponse] = await Promise.all([
-    import('tesseract.js'),
-    fetch(englishModelPath),
-  ])
-  if (!modelResponse.ok) throw new Error('The local text reader could not start.')
-  const model = new Uint8Array(await modelResponse.arrayBuffer())
-  const worker = await createWorker([{ code: 'eng', data: model }], OEM.LSTM_ONLY, { workerPath, corePath })
+  const { createWorker, OEM } = await import('tesseract.js')
+  const worker = await createWorker('eng', OEM.LSTM_ONLY, {
+    workerPath,
+    corePath,
+    langPath: `${import.meta.env.BASE_URL}models`,
+    gzip: true,
+  })
 
   try {
     if (signal?.aborted) throw new Error('scan_cancelled')
