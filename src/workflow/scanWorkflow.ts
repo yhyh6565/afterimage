@@ -31,15 +31,18 @@ async function withDeadline<T>(run: (signal: AbortSignal) => Promise<T>, outerSi
   const controller = new AbortController()
   const relayAbort = () => controller.abort()
   outerSignal?.addEventListener('abort', relayAbort, { once: true })
-  const timer = window.setTimeout(() => controller.abort(), milliseconds)
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const task = run(controller.signal)
-    return await Promise.race([
-      task,
-      new Promise<never>((_, reject) => controller.signal.addEventListener('abort', () => reject(new Error('scan_deadline')), { once: true })),
-    ])
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort()
+        reject(new Error('scan_deadline'))
+      }, milliseconds)
+    })
+    return await Promise.race([task, deadline])
   } finally {
-    window.clearTimeout(timer)
+    if (timer) clearTimeout(timer)
     outerSignal?.removeEventListener('abort', relayAbort)
   }
 }
