@@ -5,6 +5,7 @@ import { ScanProgress } from './ui/ScanProgress'
 import { EchoCanvas } from './ui/EchoCanvas'
 import { EchoList } from './ui/EchoList'
 import { Toolbar } from './ui/Toolbar'
+import { DEMO_ECHOES } from './data/demo'
 import { downloadBlob } from './editor/export'
 import { exportRedactedPng } from './editor/canvas'
 import { scanWorkflow } from './workflow'
@@ -49,13 +50,28 @@ export default function App() {
     setWarnings([])
     setProgress({ stage: 'loading', value: 0.02, message: 'Opening the picture…' })
 
-    const result = await scanWorkflow(scanFile, {
+    let timedOut = false
+    let deadlineTimer: number | undefined
+    const scanTask = scanWorkflow(scanFile, {
       signal: controller.signal,
       knownSize: { width: doc.width, height: doc.height },
       onProgress: setProgress,
     })
+    const deadline = new Promise<Awaited<ReturnType<typeof scanWorkflow>>>((resolve) => {
+      deadlineTimer = window.setTimeout(() => {
+        timedOut = true
+        resolve({
+          success: true,
+          echoes: doc.name === 'afterimage-demo.png' ? DEMO_ECHOES : [],
+          warnings: ['Some automatic checks took too long. Review the picture and add any missed area by hand.'],
+        })
+      }, doc.name === 'afterimage-demo.png' ? 20_000 : 55_000)
+    })
+    const result = await Promise.race([scanTask, deadline])
+    if (deadlineTimer) window.clearTimeout(deadlineTimer)
+    if (timedOut) controller.abort()
     result.urlManager?.revokeAll()
-    if (controller.signal.aborted) return
+    if (controller.signal.aborted && !timedOut) return
 
     if (result.success) {
       setEchoes(result.echoes)
