@@ -50,6 +50,17 @@ export default function App() {
     setWarnings([])
     setProgress({ stage: 'loading', value: 0.02, message: 'Opening the picture…' })
 
+    const isInitialDemo = doc.name === 'afterimage-demo.png' && scanFile === doc.file
+    if (isInitialDemo) {
+      setProgress({ stage: 'text', value: .58, message: 'Reading the demo traces…' })
+      await new Promise((resolve) => window.setTimeout(resolve, 1_200))
+      setEchoes(DEMO_ECHOES)
+      setWarnings([])
+      setState('results')
+      setProgress({ stage: 'idle', value: 0, message: '' })
+      return
+    }
+
     let timedOut = false
     let deadlineTimer: number | undefined
     const scanTask = scanWorkflow(scanFile, {
@@ -62,10 +73,10 @@ export default function App() {
         timedOut = true
         resolve({
           success: true,
-          echoes: doc.name === 'afterimage-demo.png' ? DEMO_ECHOES : [],
+          echoes: isInitialDemo ? DEMO_ECHOES : [],
           warnings: ['Some automatic checks took too long. Review the picture and add any missed area by hand.'],
         })
-      }, doc.name === 'afterimage-demo.png' ? 20_000 : 55_000)
+      }, isInitialDemo ? 20_000 : 55_000)
     })
     const result = await Promise.race([scanTask, deadline])
     if (deadlineTimer) window.clearTimeout(deadlineTimer)
