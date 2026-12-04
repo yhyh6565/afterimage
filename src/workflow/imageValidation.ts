@@ -33,8 +33,22 @@ function sizeFromImageElement(file: Blob, apis: BrowserApis): Promise<ImageSizeI
 }
 
 export async function getImageSize(file: Blob, apis: BrowserApis): Promise<ImageSizeInfo> {
+  let expired = false
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    const bitmap = await apis.createImageBitmap(file)
+    const bitmapPromise = apis.createImageBitmap(file).then((bitmap) => {
+      if (expired) {
+        bitmap.close()
+        throw new Error('bitmap_decode_timed_out')
+      }
+      return bitmap
+    })
+    const bitmap = await Promise.race([
+      bitmapPromise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('bitmap_decode_timed_out')), 5_000)
+      }),
+    ])
     try {
       return { width: bitmap.width, height: bitmap.height }
     } finally {
@@ -43,6 +57,9 @@ export async function getImageSize(file: Blob, apis: BrowserApis): Promise<Image
   } catch {
     if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) throw new Error('image_decode_failed')
     return sizeFromImageElement(file, apis)
+  } finally {
+    expired = true
+    if (timer) clearTimeout(timer)
   }
 }
 
