@@ -6,7 +6,11 @@ const url = process.env.AFTERIMAGE_URL || 'https://yhyh6565.github.io/afterimage
 const outDir = path.resolve(process.env.AFTERIMAGE_VIDEO_DIR || process.env.KIROCREW_SCRATCH || 'docs/submission/video')
 await mkdir(outDir, { recursive: true })
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
+const browser = await chromium.launch({
+  channel: 'chrome',
+  headless: true,
+  args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
+})
 const context = await browser.newContext({
   viewport: { width: 1440, height: 900 },
   recordVideo: { dir: outDir, size: { width: 1440, height: 900 } },
