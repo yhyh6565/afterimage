@@ -2,7 +2,7 @@ import { runScanPipeline, type Detector } from '../scan/pipeline'
 import { readFaceEchoes } from '../scan/face'
 import { readMetadataEchoes, readOcrEchoes, readQrEchoes } from '../scan/adapters'
 import type { Echo } from '../types/scan'
-import { validateImage, isValidImageResult } from './imageValidation'
+import { validateImage, validateImageFormat, validateImageSize, isValidImageResult } from './imageValidation'
 import { UrlManager } from './urlLifecycle'
 import { captureDetectorError } from './errorHandling'
 import type { BrowserApis, ScanWorkflowOptions } from './types'
@@ -53,7 +53,15 @@ export async function scanWorkflow(file: File, options: ScanWorkflowOptions = {}
     if (options.signal?.aborted) return cancelled()
     options.onProgress?.({ stage: 'loading', value: 0.05, message: 'Opening the picture…' })
 
-    const validation = await validateImage(file, apis)
+    const validation = options.knownSize ?? await validateImage(file, apis)
+    if (options.knownSize) {
+      const format = validateImageFormat(file)
+      if (!format.valid) return { success: false, echoes: [], warnings: [], error: format.error }
+      const size = validateImageSize(file)
+      if (!size.valid) return { success: false, echoes: [], warnings: [], error: size.error }
+      if (options.knownSize.width <= 0 || options.knownSize.height <= 0) return { success: false, echoes: [], warnings: [], error: 'The image has no visible area.' }
+      if (options.knownSize.width * options.knownSize.height > 24_000_000) return { success: false, echoes: [], warnings: [], error: 'The image has too many pixels. Choose a smaller copy.' }
+    }
     if (!isValidImageResult(validation)) {
       return { success: false, echoes: [], warnings: [], error: validation.error }
     }
