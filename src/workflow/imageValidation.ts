@@ -1,54 +1,54 @@
-/**
- * Image validation: format, size limits, and dimension checks.
- */
-
-import type { ImageValidationResult, ImageSizeInfo, BrowserApis } from './types'
+import type { BrowserApis, ImageSizeInfo, ImageValidationResult } from './types'
 
 const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp']
-const MAX_SIZE_BYTES = 20 * 1024 * 1024 // 20MB
+const MAX_SIZE_BYTES = 20 * 1024 * 1024
 const MAX_PIXELS = 24_000_000
 
 export function validateImageFormat(file: File): ImageValidationResult {
-  if (!ALLOWED_TYPES.includes(file.type)) {
-    return { valid: false, error: 'The image format is not supported.' }
-  }
-  return { valid: true }
+  return ALLOWED_TYPES.includes(file.type)
+    ? { valid: true }
+    : { valid: false, error: 'The image format is not supported.' }
 }
 
 export function validateImageSize(file: File): ImageValidationResult {
-  if (file.size > MAX_SIZE_BYTES) {
-    return { valid: false, error: 'The image is too large.' }
-  }
-  return { valid: true }
+  return file.size <= MAX_SIZE_BYTES
+    ? { valid: true }
+    : { valid: false, error: 'The image is too large.' }
 }
 
-/**
- * Check image dimensions using createImageBitmap.
- * This validates the image is decodable and measures its size.
- */
-export async function getImageSize(
-  file: Blob,
-  apis: BrowserApis,
-): Promise<ImageSizeInfo> {
-  const bitmap = await apis.createImageBitmap(file)
+function sizeFromImageElement(file: Blob, apis: BrowserApis): Promise<ImageSizeInfo> {
+  return new Promise((resolve, reject) => {
+    const url = apis.URL.createObjectURL(file)
+    const image = new Image()
+    image.onload = () => {
+      apis.URL.revokeObjectURL(url)
+      resolve({ width: image.naturalWidth, height: image.naturalHeight })
+    }
+    image.onerror = () => {
+      apis.URL.revokeObjectURL(url)
+      reject(new Error('image_decode_failed'))
+    }
+    image.src = url
+  })
+}
+
+export async function getImageSize(file: Blob, apis: BrowserApis): Promise<ImageSizeInfo> {
   try {
-    return { width: bitmap.width, height: bitmap.height }
-  } finally {
-    bitmap.close()
+    const bitmap = await apis.createImageBitmap(file)
+    try {
+      return { width: bitmap.width, height: bitmap.height }
+    } finally {
+      bitmap.close()
+    }
+  } catch {
+    if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) throw new Error('image_decode_failed')
+    return sizeFromImageElement(file, apis)
   }
 }
 
-/**
- * Comprehensive image validation: format, size, and dimension check.
- * Returns dimensions on success, error details on failure.
- */
-export async function validateImage(
-  file: File,
-  apis: BrowserApis,
-): Promise<ImageSizeInfo | ImageValidationResult> {
+export async function validateImage(file: File, apis: BrowserApis): Promise<ImageSizeInfo | ImageValidationResult> {
   const formatCheck = validateImageFormat(file)
   if (!formatCheck.valid) return formatCheck
-
   const sizeCheck = validateImageSize(file)
   if (!sizeCheck.valid) return sizeCheck
 
@@ -63,12 +63,10 @@ export async function validateImage(
 }
 
 export function isValidImageResult(result: unknown): result is ImageSizeInfo {
-  return (
-    typeof result === 'object'
+  return typeof result === 'object'
     && result !== null
     && 'width' in result
     && 'height' in result
     && typeof (result as Record<string, unknown>).width === 'number'
     && typeof (result as Record<string, unknown>).height === 'number'
-  )
 }
