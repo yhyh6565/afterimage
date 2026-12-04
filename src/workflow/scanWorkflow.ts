@@ -1,6 +1,6 @@
 import { runScanPipeline, type Detector } from '../scan/pipeline'
 import { readFaceEchoes } from '../scan/face'
-import { readImageData, readMetadataEchoes, readOcrEchoes, readQrEchoes } from '../scan/adapters'
+import { readMetadataEchoes, readOcrEchoes, readQrEchoes } from '../scan/adapters'
 import type { Echo } from '../types/scan'
 import { validateImage, isValidImageResult } from './imageValidation'
 import { UrlManager } from './urlLifecycle'
@@ -33,7 +33,11 @@ async function withDeadline<T>(run: (signal: AbortSignal) => Promise<T>, outerSi
   outerSignal?.addEventListener('abort', relayAbort, { once: true })
   const timer = window.setTimeout(() => controller.abort(), milliseconds)
   try {
-    return await run(controller.signal)
+    const task = run(controller.signal)
+    return await Promise.race([
+      task,
+      new Promise<never>((_, reject) => controller.signal.addEventListener('abort', () => reject(new Error('scan_deadline')), { once: true })),
+    ])
   } finally {
     window.clearTimeout(timer)
     outerSignal?.removeEventListener('abort', relayAbort)
@@ -58,13 +62,6 @@ export async function scanWorkflow(file: File, options: ScanWorkflowOptions = {}
     if (options.signal?.aborted) {
       urlManager.revokeAll()
       return cancelled()
-    }
-
-    let imageData: ImageData | undefined
-    try {
-      imageData = await readImageData(file)
-    } catch {
-      // Metadata and OCR may still finish when pixel reading fails.
     }
 
     const detectors: Detector[] = [
@@ -93,14 +90,13 @@ export async function scanWorkflow(file: File, options: ScanWorkflowOptions = {}
         id: 'qr',
         run: async () => {
           options.onProgress?.({ stage: 'codes', value: 0.85, message: 'Checking QR codes…' })
-          if (!imageData) return []
-          return readQrEchoes(file)
+          return withDeadline(() => readQrEchoes(file), options.signal, 15_000)
         },
       },
     ]
 
     const pipelinePromise = runScanPipeline(
-      { file, imageData, width: validation.width, height: validation.height },
+      { file, width: validation.width, height: validation.height },
       detectors,
     )
 
